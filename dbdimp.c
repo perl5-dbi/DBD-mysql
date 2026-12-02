@@ -2318,6 +2318,13 @@ dbd_st_prepare(
     }
   }
 
+#ifdef DBIcf_Async
+  if (DBIc_ASYNC(imp_sth)) {
+    imp_sth->is_async = TRUE;
+    imp_sth->use_server_side_prepare = FALSE;
+  }
+#endif
+
   imp_sth->fetch_done= 0;
   imp_sth->done_desc= 0;
   imp_sth->result= NULL;
@@ -3008,6 +3015,13 @@ int dbd_st_execute(SV* sth, imp_sth_t* imp_sth)
   */
   mysql_st_free_result_sets (sth, imp_sth);
 
+#ifdef DBIcf_Async
+  if (DBIc_ASYNC(imp_sth)) {
+    imp_sth->is_async = TRUE;
+    use_server_side_prepare = 0;
+  }
+#endif
+
   if (use_server_side_prepare)
   {
     if (imp_sth->use_mysql_use_result)
@@ -3056,7 +3070,19 @@ int dbd_st_execute(SV* sth, imp_sth_t* imp_sth)
                                                 imp_sth->use_mysql_use_result
                                                );
     if(imp_dbh->async_query_in_flight) {
+        if (imp_sth->row_num == (my_ulonglong)-2) {
+            imp_dbh->async_query_in_flight = NULL;
+            return -2;
+        }
         DBIc_ACTIVE_on(imp_sth);
+#ifdef DBIcf_Async
+        if (DBIc_ASYNC(imp_sth)) {
+            DBIc_ASYNC_WANT_READ_on(imp_sth);
+            DBIc_ASYNC_WANT_READ_on(imp_dbh);
+            DBIh_ASYNC_SET_WOULDBLOCK(sth, imp_sth);
+            DBIh_ASYNC_NOTIFY_WATCHER(sth, imp_sth, imp_dbh->pmysql->net.fd, "on_add", "r");
+        }
+#endif
         return 0;
     }
   }
@@ -4798,6 +4824,129 @@ int mysql_db_async_ready(SV* h)
       return -1;
   }
 }
+
+#ifdef DBIcf_Async
+int mysql_db_async_read_ready(SV* h)
+{
+  dTHX;
+  D_imp_xxh(h);
+  imp_dbh_t* dbh;
+  int htype = DBIc_TYPE(imp_xxh);
+  int fd = -1;
+  int ready;
+  int retval;
+
+  if (htype == DBIt_DB) {
+    D_imp_dbh(h);
+    dbh = imp_dbh;
+  } else {
+    D_imp_sth(h);
+    D_imp_dbh_from_sth;
+    dbh = imp_dbh;
+  }
+
+  if (dbh->pmysql) {
+    fd = dbh->pmysql->net.fd;
+  }
+
+  if (!dbh->async_query_in_flight) {
+    DBIh_ASYNC_CLEAR_WANT(imp_xxh);
+    DBIh_ASYNC_CLEAR_WANT(dbh);
+    return -2;
+  }
+
+  if (htype == DBIt_ST) {
+    D_imp_sth(h);
+    ready = mysql_db_async_ready(h);
+    if (ready == 0) {
+      return -2; /* still busy */
+    }
+    DBIh_ASYNC_CLEAR_WANT(imp_sth);
+    DBIh_ASYNC_CLEAR_WANT(dbh);
+    DBIh_ASYNC_NOTIFY_WATCHER(h, imp_sth, fd, "on_remove", NULL);
+    if (ready < 0) {
+      return -1;
+    }
+    retval = mysql_db_async_result(h, &imp_sth->result);
+    if (retval >= 0) {
+      imp_sth->row_num = retval;
+    }
+    return retval;
+  }
+
+  /* h is DBIt_DB */
+  if (fd == -1) {
+    DBIh_ASYNC_CLEAR_WANT(dbh);
+    do_error(h, 2000, "Invalid socket file descriptor", "HY000");
+    return -1;
+  }
+
+  ready = mysql_socket_ready(fd);
+  if (ready == 0) {
+    return -2; /* still busy */
+  }
+
+  if (dbh->async_query_in_flight == (void*)dbh) {
+    DBIh_ASYNC_CLEAR_WANT(dbh);
+    DBIh_ASYNC_NOTIFY_WATCHER(h, dbh, fd, "on_remove", NULL);
+    if (ready < 0) {
+      do_error(h, -ready, strerror(-ready), "HY000");
+      return -1;
+    }
+    return mysql_db_async_result(h, NULL);
+  } else {
+    imp_sth_t* in_flight_sth = (imp_sth_t*)dbh->async_query_in_flight;
+    MYSQL* svsock = dbh->pmysql;
+
+    DBIh_ASYNC_CLEAR_WANT(in_flight_sth);
+    DBIh_ASYNC_CLEAR_WANT(dbh);
+    DBIh_ASYNC_NOTIFY_WATCHER(h, dbh, fd, "on_remove", NULL);
+
+    if (ready < 0) {
+      do_error(h, -ready, strerror(-ready), "HY000");
+      return -1;
+    }
+
+    dbh->async_query_in_flight = NULL;
+    retval = mysql_read_query_result(svsock);
+    if (!retval) {
+      in_flight_sth->result = mysql_store_result(svsock);
+      if (mysql_errno(svsock)) {
+        do_error(h, mysql_errno(svsock), mysql_error(svsock), mysql_sqlstate(svsock));
+        return -1;
+      }
+      if (!in_flight_sth->result) {
+        retval = mysql_affected_rows(svsock);
+        in_flight_sth->insertid = mysql_insert_id(svsock);
+        if (!mysql_more_results(svsock))
+          DBIc_ACTIVE_off(in_flight_sth);
+      } else {
+        retval = mysql_num_rows(in_flight_sth->result);
+        DBIc_NUM_FIELDS(in_flight_sth) = mysql_num_fields(in_flight_sth->result);
+        in_flight_sth->done_desc = 0;
+        in_flight_sth->fetch_done = 0;
+      }
+      in_flight_sth->row_num = retval;
+      in_flight_sth->warning_count = mysql_warning_count(svsock);
+      return retval;
+    } else {
+      do_error(h, mysql_errno(svsock), mysql_error(svsock), mysql_sqlstate(svsock));
+      return -1;
+    }
+  }
+}
+
+int mysql_db_async_write_ready(SV* h)
+{
+  dTHX;
+  D_imp_xxh(h);
+
+  if (DBIc_ASYNC_WANT_WRITE(imp_xxh)) {
+    DBIc_ASYNC_WANT_WRITE_off(imp_xxh);
+  }
+  return 1;
+}
+#endif
 
 /* 
  * this funtion tries to parse numbers from the passed string value 
