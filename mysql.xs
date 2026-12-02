@@ -482,6 +482,36 @@ void _async_check(dbh)
         XSRETURN_YES;
     }
 
+#ifdef DBIcf_Async
+void async_read_ready(dbh)
+    SV* dbh
+  PPCODE:
+    {
+        int retval = mysql_db_async_read_ready(dbh);
+        if (retval > 0) {
+            XSRETURN_IV(retval);
+        } else if (retval == 0) {
+            XSRETURN_PV("0E0");
+        } else if (retval == -2) {
+            XSRETURN_IV(0);
+        } else {
+            XSRETURN_UNDEF;
+        }
+    }
+
+void async_write_ready(dbh)
+    SV* dbh
+  PPCODE:
+    {
+        int retval = mysql_db_async_write_ready(dbh);
+        if (retval > 0) {
+            XSRETURN_YES;
+        } else {
+            XSRETURN_UNDEF;
+        }
+    }
+#endif
+
 MODULE = DBD::mysql    PACKAGE = DBD::mysql::st
 
 int
@@ -619,6 +649,36 @@ void _async_check(sth)
         ASYNC_CHECK_XS(sth);
         XSRETURN_YES;
     }
+
+#ifdef DBIcf_Async
+void async_read_ready(sth)
+    SV* sth
+  PPCODE:
+    {
+        int retval = mysql_db_async_read_ready(sth);
+        if (retval > 0) {
+            XSRETURN_IV(retval);
+        } else if (retval == 0) {
+            XSRETURN_PV("0E0");
+        } else if (retval == -2) {
+            XSRETURN_IV(0);
+        } else {
+            XSRETURN_UNDEF;
+        }
+    }
+
+void async_write_ready(sth)
+    SV* sth
+  PPCODE:
+    {
+        int retval = mysql_db_async_write_ready(sth);
+        if (retval > 0) {
+            XSRETURN_YES;
+        } else {
+            XSRETURN_UNDEF;
+        }
+    }
+#endif
 
 
 MODULE = DBD::mysql    PACKAGE = DBD::mysql::GetInfo
