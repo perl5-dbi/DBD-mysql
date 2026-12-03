@@ -51,7 +51,7 @@ $dbh->{PrintError} = 0;
 my $fd = $dbh->mysql_fd;
 ok(defined $fd && $fd >= 0, 'Retrieved valid mysql_fd');
 
-# 1. Statement-level async execution and async_read_ready()
+# 1. Statement-level async execution and _async_read_ready()
 my $sth = $dbh->prepare('SELECT SLEEP(0.05), 42');
 ok($sth, 'Prepared async statement handle');
 
@@ -73,17 +73,17 @@ for (1 .. 50) {
     my $rin = '';
     vec($rin, $fd, 1) = 1;
     select($rin, undef, undef, 0.05);
-    $ready_rv = $sth->async_read_ready();
+    $ready_rv = $sth->_async_read_ready();
     last if !defined($ready_rv) || $ready_rv;
 }
 
-ok(defined($ready_rv) && $ready_rv, 'sth->async_read_ready() finalized result');
+ok(defined($ready_rv) && $ready_rv, 'sth->_async_read_ready() finalized result');
 cmp_ok($sth->{AsyncWantRead}, '==', 0, 'AsyncWantRead cleared on sth');
 cmp_ok($dbh->{AsyncWantRead}, '==', 0, 'AsyncWantRead cleared on dbh');
 ok($watcher_events{remove} && @{ $watcher_events{remove} } == 1, 'on_remove watcher callback triggered');
 
 my $row = $sth->fetchrow_arrayref();
-is($row->[1], 42, 'Fetched expected row value after async_read_ready()');
+is($row->[1], 42, 'Fetched expected row value after _async_read_ready()');
 
 $sth->finish();
 $dbh->disconnect();

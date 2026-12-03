@@ -483,7 +483,7 @@ void _async_check(dbh)
     }
 
 #ifdef DBIcf_Async
-void async_read_ready(dbh)
+void _async_read_ready(dbh)
     SV* dbh
   PPCODE:
     {
@@ -499,7 +499,7 @@ void async_read_ready(dbh)
         }
     }
 
-void async_write_ready(dbh)
+void _async_write_ready(dbh)
     SV* dbh
   PPCODE:
     {
@@ -651,7 +651,7 @@ void _async_check(sth)
     }
 
 #ifdef DBIcf_Async
-void async_read_ready(sth)
+void _async_read_ready(sth)
     SV* sth
   PPCODE:
     {
@@ -667,7 +667,7 @@ void async_read_ready(sth)
         }
     }
 
-void async_write_ready(sth)
+void _async_write_ready(sth)
     SV* sth
   PPCODE:
     {
