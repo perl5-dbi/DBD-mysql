@@ -1796,6 +1796,15 @@ int dbd_db_disconnect(SV* dbh, imp_dbh_t* imp_dbh)
   /* We assume that disconnect will always work       */
   /* since most errors imply already disconnected.    */
   DBIc_ACTIVE_off(imp_dbh);
+#ifdef DBIcf_Async
+  if (DBIc_ASYNC_WANT_READ(imp_dbh) || DBIc_ASYNC_WANT_WRITE(imp_dbh)) {
+    int sock_fd = imp_dbh->pmysql ? imp_dbh->pmysql->net.fd : -1;
+    DBIh_ASYNC_CLEAR_WANT(imp_dbh);
+    if (sock_fd >= 0) {
+      DBIh_ASYNC_NOTIFY_WATCHER(dbh, imp_dbh, sock_fd, "on_remove", NULL);
+    }
+  }
+#endif
   if (DBIc_TRACE_LEVEL(imp_xxh) >= 2)
     PerlIO_printf(DBIc_LOGPIO(imp_xxh), "imp_dbh->pmysql: %p\n",
 		              imp_dbh->pmysql);
@@ -3682,6 +3691,17 @@ int dbd_st_finish(SV* sth, imp_sth_t* imp_sth) {
 #endif
 
   D_imp_dbh_from_sth;
+#ifdef DBIcf_Async
+  if (DBIc_ASYNC_WANT_READ(imp_sth) || DBIc_ASYNC_WANT_WRITE(imp_sth)
+      || DBIc_ASYNC_WANT_READ(imp_dbh) || DBIc_ASYNC_WANT_WRITE(imp_dbh)) {
+    int sock_fd = imp_dbh->pmysql ? imp_dbh->pmysql->net.fd : -1;
+    DBIh_ASYNC_CLEAR_WANT(imp_sth);
+    DBIh_ASYNC_CLEAR_WANT(imp_dbh);
+    if (sock_fd >= 0) {
+      DBIh_ASYNC_NOTIFY_WATCHER(sth, imp_sth, sock_fd, "on_remove", NULL);
+    }
+  }
+#endif
   if(imp_dbh->async_query_in_flight) {
     mysql_db_async_result(sth, &imp_sth->result);
   }
