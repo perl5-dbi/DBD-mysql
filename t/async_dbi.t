@@ -59,8 +59,8 @@ my $rv;
 eval { $rv = $sth->execute(); };
 ok(!$@, 'Non-blocking execute() does not croak under RaiseError => 1');
 is($rv, '0E0', 'execute() returns 0E0 on async yield');
-ok(DBI::is_wouldblock($sth->err), 'sth->err indicates DBI_ASYNC_WOULDBLOCK');
-is($sth->state, 'HYAS0', 'sth->state is HYAS0');
+ok(DBI::is_wouldblock($sth), 'DBI::is_wouldblock($sth) is true while query is in flight');
+is($sth->err, undef, 'would-block does not overload sth->err');
 cmp_ok($sth->{AsyncWantRead}, '==', 1, 'AsyncWantRead set on sth');
 cmp_ok($dbh->{AsyncWantRead}, '==', 1, 'AsyncWantRead set on dbh');
 
