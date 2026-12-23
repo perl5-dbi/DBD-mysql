@@ -32,6 +32,38 @@ static int parse_number(char *string, STRLEN len, char **end);
 
 DBISTATE_DECLARE;
 
+/*
+ * mysql_server_init() and mysql_server_end() (also known as
+ * mysql_library_init() and mysql_library_end()) are not thread safe, and
+ * mysql_init() calls mysql_server_init() implicitly. With ithreads (e.g.
+ * mod_perl with a threaded MPM) multiple threads can connect at the same time,
+ * so calls to these functions have to be serialized for the whole process.
+ *
+ * The lock must be initialized statically: there is no place where it could
+ * be initialized at runtime without having the same race, as the BOOT section
+ * may also be run by multiple interpreters at the same time.
+ */
+#if defined(USE_ITHREADS) && defined(_WIN32)
+/* A perl_mutex can't be initialized statically on Windows */
+static volatile LONG client_library_lock = 0;
+#define CLIENT_LIBRARY_LOCK \
+    STMT_START {\
+        while (InterlockedExchange(&client_library_lock, 1))\
+            Sleep(1);\
+    } STMT_END
+#define CLIENT_LIBRARY_UNLOCK \
+    STMT_START {\
+        InterlockedExchange(&client_library_lock, 0);\
+    } STMT_END
+#elif defined(USE_ITHREADS) && defined(I_PTHREAD)
+static perl_mutex client_library_mutex = PTHREAD_MUTEX_INITIALIZER;
+#define CLIENT_LIBRARY_LOCK   MUTEX_LOCK(&client_library_mutex)
+#define CLIENT_LIBRARY_UNLOCK MUTEX_UNLOCK(&client_library_mutex)
+#else
+#define CLIENT_LIBRARY_LOCK   NOOP
+#define CLIENT_LIBRARY_UNLOCK NOOP
+#endif
+
 typedef struct sql_type_info_s
 {
     const char *type_name;
@@ -1554,6 +1586,7 @@ MYSQL *mysql_dr_connect(
 {
   int portNr;
   unsigned int client_flag;
+  bool init_failed;
   MYSQL* result;
   dTHX;
   D_imp_xxh(dbh);
@@ -1644,7 +1677,10 @@ MYSQL *mysql_dr_connect(
               }
             }
           }
-          if (mysql_server_init(server_args_cnt, server_args, server_groups))
+          CLIENT_LIBRARY_LOCK;
+          rc= mysql_server_init(server_args_cnt, server_args, server_groups);
+          CLIENT_LIBRARY_UNLOCK;
+          if (rc)
           {
             do_warn(dbh, AS_ERR_EMBEDDED, "Embedded server was not started. \
                     Could not initialize environment.");
@@ -1689,7 +1725,12 @@ MYSQL *mysql_dr_connect(
 #else
     client_flag = CLIENT_FOUND_ROWS;
 #endif
-    if (!mysql_init(sock))
+    /* Don't croak while holding the lock, that would never release it */
+    CLIENT_LIBRARY_LOCK;
+    init_failed = !mysql_init(sock);
+    CLIENT_LIBRARY_UNLOCK;
+
+    if (init_failed)
       croak("mysql_init failed");
 
     if (imp_dbh)
@@ -2451,7 +2492,9 @@ int dbd_discon_all (SV *drh, imp_drh_t *imp_drh) {
     if (DBIc_TRACE_LEVEL(imp_xxh) >= 2)
       PerlIO_printf(DBIc_LOGPIO(imp_xxh), "Stop embedded server\n");
 
+    CLIENT_LIBRARY_LOCK;
     mysql_server_end();
+    CLIENT_LIBRARY_UNLOCK;
     if (imp_drh->embedded.groups)
     {
       (void) SvREFCNT_dec(imp_drh->embedded.groups);
@@ -2467,7 +2510,9 @@ int dbd_discon_all (SV *drh, imp_drh_t *imp_drh) {
 
   }
 #else
+  CLIENT_LIBRARY_LOCK;
   mysql_server_end();
+  CLIENT_LIBRARY_UNLOCK;
 #endif
 
   /* The disconnect_all concept is flawed and needs more work */
