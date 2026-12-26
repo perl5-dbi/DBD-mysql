@@ -36,6 +36,10 @@ SQL
 ok $dbh->mysql_fd;
 ok !defined($dbh->mysql_async_ready);
 
+# The clocks that are used by the server for SLEEP(2) and by the client to
+# measure it have a limited resolution, about 16 ms on Windows.
+my $slept = 1.95;
+
 my ( $start, $end );
 my $rows;
 my $sth;
@@ -46,7 +50,7 @@ $rows = $dbh->do('INSERT INTO async_test VALUES (SLEEP(2), 0, 0)');
 $end = Time::HiRes::gettimeofday();
 
 is $rows, 1;
-ok(($end - $start) >= 2);
+ok(($end - $start) >= $slept);
 
 $start = Time::HiRes::gettimeofday();
 $rows = $dbh->do('INSERT INTO async_test VALUES (SLEEP(2), 0, 0)', { async => 1 });
@@ -60,7 +64,7 @@ ok(($end - $start) < 2);
 
 sleep 1 until $dbh->mysql_async_ready;
 $end = Time::HiRes::gettimeofday();
-ok(($end - $start) >= 2);
+ok(($end - $start) >= $slept);
 
 $rows = $dbh->mysql_async_result;
 ok !defined($dbh->mysql_async_ready);
@@ -84,7 +88,7 @@ ok(($end - $start) < 2);
 
 sleep 1 until $dbh->mysql_async_ready;
 $end = Time::HiRes::gettimeofday();
-ok(($end - $start) >= 2);
+ok(($end - $start) >= $slept);
 
 $rows = $dbh->mysql_async_result;
 
@@ -101,7 +105,7 @@ ok !defined($sth->mysql_async_ready);
 $start = Time::HiRes::gettimeofday();
 ok $sth->execute;
 $end = Time::HiRes::gettimeofday();
-ok(($end - $start) >= 2);
+ok(($end - $start) >= $slept);
 
 $sth = $dbh->prepare('SELECT SLEEP(2)', { async => 1 });
 ok !defined($sth->mysql_async_ready);
@@ -117,7 +121,7 @@ my $row = $sth->fetch;
 $end = Time::HiRes::gettimeofday();
 ok $row;
 is $row->[0], 0;
-ok(($end - $start) >= 2);
+ok(($end - $start) >= $slept);
 
 $rows = $dbh->do('INSERT INTO async_test VALUES(SLEEP(2), ?, ?', { async => 1 }, 1, 2);
 
@@ -139,7 +143,7 @@ is $rows, '0E0';
 
 $rows = $sth->mysql_async_result;
 $end = Time::HiRes::gettimeofday();
-ok(($end - $start) >= 2);
+ok(($end - $start) >= $slept);
 is $rows, 1;
 
 ( $a, $b, $c ) = $dbh->selectrow_array('SELECT * FROM async_test');
@@ -156,7 +160,7 @@ $start = Time::HiRes::gettimeofday();
 $dbh->selectrow_array('SELECT SLEEP(2)', { async => 1 });
 $end = Time::HiRes::gettimeofday();
 
-ok(($end - $start) >= 2);
+ok(($end - $start) >= $slept);
 ok !defined($dbh->mysql_async_result);
 ok !defined($dbh->mysql_async_ready);
 
