@@ -20,6 +20,10 @@ make test
 
 See the output of `perl Makefile.PL` for how to set database credentials.
 
+On Windows use Strawberry Perl and `gmake` instead of `make`. See the section
+"Windows and Strawberry Perl" in [DBD::mysql::INSTALL](https://metacpan.org/pod/DBD::mysql::INSTALL)
+for details and supported versions.
+
 Testing is also done via GitHub action.
 
 ## Installation
