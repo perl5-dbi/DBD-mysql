@@ -61,7 +61,12 @@ sub _OdbcParse($$$) {
 	return;
     }
     while (length($dsn)) {
-	if ($dsn =~ /([^:;]*\[.*]|[^:;]*)[:;](.*)/) {
+	if ($dsn =~ /^([^:;=]*=[A-Za-z]:[\\\/][^:;]*)(?:[:;](.*))?$/) {
+	    # The first colon is part of a Windows path, for example:
+	    # mysql_ssl_ca_file=C:\certs\ca.pem
+	    $val = $1;
+	    $dsn = defined($2) ? $2 : '';
+	} elsif ($dsn =~ /([^:;]*\[.*]|[^:;]*)[:;](.*)/) {
 	    $val = $1;
 	    $dsn = $2;
 	    $val =~ s/\[|]//g; # Remove [] if present, the rest of the code prefers plain IPv6 addresses
@@ -1138,6 +1143,9 @@ See L<DBD::mysql::INSTALL> for more details.
 
 The path to a file in PEM format that contains a list of trusted SSL
 certificate authorities.
+
+On Windows both C<C:/certs/ca.pem> and C<C:\certs\ca.pem> can be used. Note that
+a backslash has to be escaped in a double quoted Perl string.
 
 When set MySQL server certificate is checked that it is signed by some
 CA certificate in the list.  Common Name value is not verified unless
