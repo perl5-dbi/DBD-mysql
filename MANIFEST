@@ -80,6 +80,7 @@ t/92ssl_riddle_vulnerability.t
 t/99compression.t
 t/99_bug_server_prepare_blob_null.t
 t/gh205.t
+t/gh206-column_info.t
 t/gh352.t
 t/gh360.t
 t/execute-after-disconnect.t

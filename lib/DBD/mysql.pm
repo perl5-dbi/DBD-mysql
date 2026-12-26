@@ -486,6 +486,17 @@ sub column_info {
 	    # semantics for mysql (not hex). SQL_CHAR &  SQL_VARCHAR are correct here.
 	    $info->{DATA_TYPE} = ($basetype eq 'binary') ? SQL_CHAR() : SQL_VARCHAR();
     }
+    elsif ($basetype =~ /^(geometry|(multi)?(point|linestring|polygon)|geom(etry)?collection)$/)
+    {
+      # Spatial types, these are stored and returned like a longblob.
+      # This must be before the integer types as 'point' matches /int/.
+      $info->{COLUMN_SIZE} = 4294967295;
+    }
+    elsif ($basetype eq 'vector')
+    {
+      # The parameter is the number of dimensions, each is a 4 byte float
+      $info->{COLUMN_SIZE} = $type_params[0] * 4 if $type_params[0];
+    }
     elsif ($basetype =~ /^(enum|set)/)
     {
 	    if ($basetype eq 'set')
