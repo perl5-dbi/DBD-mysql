@@ -2,6 +2,15 @@ name: CI
 
 on: [push, pull_request, workflow_dispatch]
 jobs:
+  # t/pod.t only checks the syntax of installed files. This also checks links
+  # and the files in t/
+  pod:
+    runs-on: 'ubuntu-latest'
+    steps:
+      - uses: actions/checkout@v7
+      - name: "Check POD"
+        run: git grep -lE '^=[a-z]+' -- '*.pm' '*.pod' '*.pl' '*.PL' '*.t' | xargs podchecker
+
   test-mysql:
     strategy:
       # https://www.mysql.com/support/supportedplatforms/database.html
