@@ -1,6 +1,11 @@
 name: CI
 
 on: [push, pull_request, workflow_dispatch]
+
+# Without this the tests that need Proc::ProcessTable (memory leaks) are skipped
+env:
+  EXTENDED_TESTING: 1
+
 jobs:
   # t/pod.t only checks the syntax of installed files. This also checks links
   # and the files in t/
@@ -61,6 +66,7 @@ jobs:
           gnupg \
           libdbi-perl \
           libdevel-checklib-perl \
+          libproc-processtable-perl \
           libtest-deep-perl \
           libtest-pod-perl \
           lsb-release \
@@ -114,6 +120,7 @@ jobs:
           gnupg \
           libdbi-perl \
           libdevel-checklib-perl \
+          libproc-processtable-perl \
           libtest-deep-perl \
           libtest-pod-perl \
           lsb-release \
@@ -150,6 +157,7 @@ jobs:
           gnupg \
           libdbi-perl \
           libdevel-checklib-perl \
+          libproc-processtable-perl \
           libtest-deep-perl \
           libtest-pod-perl \
           lsb-release \
