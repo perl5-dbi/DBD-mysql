@@ -108,7 +108,7 @@ sub byte_string {
 sub SQL_VARCHAR { 12 };
 sub SQL_INTEGER { 4 };
 
-=item CheckRoutinePerms()
+=head1 CheckRoutinePerms()
 
 Check if the current user of the DBH has permissions to create/drop procedures
 
@@ -130,7 +130,7 @@ sub CheckRoutinePerms {
     return 1;
 };
 
-=item MinimumVersion()
+=head1 MinimumVersion()
 
 Check to see if the database where the test run against is
 of a certain minimum version
