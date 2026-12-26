@@ -15,6 +15,8 @@ use File::Path;
 use File::Copy;
 use File::Basename;
 use File::Spec;
+use File::Glob ();
+use Text::ParseWords ();
 require DBI::DBD;
 
 my $TESTDB = "test";
@@ -82,7 +84,7 @@ MSG
   }
   else
   {
-    if (! defined `mysql_config`)
+    if ($^O ne 'MSWin32' && ! defined `mysql_config`)
     {
       print <<MSG;
 
@@ -92,6 +94,17 @@ MSG
     }
     $opt->{'mysql_config'} = "mysql_config";
   }
+
+# MySQL doesn't come with mysql_config on Windows. Strawberry Perl 5.38.2 and
+# older have one, but that is for the MySQL 5.7 library that came with it.
+my $use_mysql_config = 1;
+if ($^O eq 'MSWin32' && $opt->{'mysql_config'} eq 'mysql_config') {
+  my ($major) = (`mysql_config --version 2>nul` || '') =~ /^\s*(\d+)/;
+  if (!$major || $major < 8) {
+    $use_mysql_config = 0;
+    GuessWindowsSettings($opt, $source);
+  }
+}
 
 for my $key (qw/testdb testhost testuser testpassword testsocket testport
                     cflags libs nocatchstderr nofoundrows
@@ -146,9 +159,16 @@ MSG
 
 print "Checking if libs are available for compiling...\n";
 
-assert_lib(
-  LIBS => $opt->{libs},
-);
+my %check_libs = (LIBS => $opt->{libs});
+if ($^O eq 'MSWin32') {
+  # Devel::CheckLib before 1.16 doesn't support quotes in LIBS
+  my @flags = SplitFlags($opt->{libs});
+  %check_libs = (
+    lib     => [ map { /^-l(.+)/ ? $1 : () } @flags ],
+    libpath => [ map { /^-L(.+)/ ? $1 : () } @flags ],
+  );
+}
+assert_lib(%check_libs);
 
 if ($opt->{libs} =~ /mariadb/) {
   print <<"MSG";
@@ -192,6 +212,12 @@ my $fileName = $@ ?
   close(FILE))  ||  die "Failed to create $fileName: $!";
 
 
+my $libs = $opt->{'libs'};
+if ($^O eq 'MSWin32') {
+  ($libs, my @dll_dirs) = WindowsLibs($libs);
+  PrintWindowsPath(@dll_dirs);
+}
+
 my $cflags = "-I\$(DBI_INSTARCH_DIR) $opt->{'cflags'}";
 if ($^O eq 'VMS') {
   $cflags = "\$(DBI_INSTARCH_DIR),$opt->{'cflags'}";
@@ -208,7 +234,7 @@ my %o = ( 'NAME' => 'DBD::mysql',
           'C'         => ["dbdimp.c", "mysql.c", "socket.c"],
           'XS'        => {'mysql.xs' => 'mysql.c'},
 	      'OBJECT' => '$(O_FILES)',
-	      'LIBS'   => $opt->{'libs'},
+	      'LIBS'   => $libs,
 	      $opt->{'ldflags'} ? ('LDFLAGS' => $opt->{'ldflags'}) : (),
 	      'VERSION_FROM' => 'lib/DBD/mysql.pm'
 );
@@ -416,15 +442,26 @@ sub Configure {
         return;
     }
     if (defined($opt->{$param}) and length($opt->{$param})) {
-        $source->{$param} = "User's choice";
+        $source->{$param} ||= "User's choice";
         return;
+    }
+
+    # The version has to match the header files that are used. So don't use
+    # mysql_config if the compiler flags didn't come from there.
+    if ($param eq 'version' && $source->{'cflags'} ne 'mysql_config') {
+        if (my $version = HeaderVersion($opt->{'cflags'})) {
+            CheckVersion($version, "mysql_version.h");
+            $opt->{$param} = $version;
+            $source->{$param} = 'guessed';
+            return;
+        }
     }
 
     # First try to get options values from mysql_config
     my @mysql_config_options = qw(
       cflags include libs libs_r plugindir socket port version
     );
-    if ( grep {$_ eq $param} @mysql_config_options ) {
+    if ( $use_mysql_config && grep {$_ eq $param} @mysql_config_options ) {
         my $command = $opt->{'mysql_config'} . " --$param";
         eval
         {
@@ -458,9 +495,7 @@ sub Configure {
                 }
 
                 if ($param eq 'version') {
-                  if ((split(/\./, $str, 2))[0] < 8) {
-                    die "DBD::mysql requires MySQL 8.x or newer for building. Version reported by $command: $str";
-                  }
+                  CheckVersion($str, $command);
                 }
 
                 $opt->{$param} = $str;
@@ -536,10 +571,158 @@ section "C Compiler flags" or type
   perl Makefile.PL --help
 MSG
     }
+    elsif ($param eq "libs") {
+      my $flags = $^O eq 'MSWin32' ? '-LC:\mysql\lib -lmysql' : '-L<dir> -lmysqlclient';
+      die <<"MSG";
+Failed to determine the location of the MySQL client library. Use
+
+  perl Makefile.PL --libs="$flags"
+
+to set the linker flags. For details see DBD::mysql::INSTALL,
+section "Linker flags" or type
+
+  perl Makefile.PL --help
+MSG
+    }
+    elsif ($param eq "version") {
+      # Only used to check if the version is supported
+      $source->{$param} = "unknown";
+      $opt->{$param} = "";
+    }
     else {
       die "Unknown configuration parameter: $param";
     }
   }
+}
+
+sub CheckVersion {
+  my ($version, $reported_by) = @_;
+
+  if ((split(/\./, $version, 2))[0] < 8) {
+    die "DBD::mysql requires MySQL 8.x or newer for building. Version reported by $reported_by: $version";
+  }
+}
+
+# Split compiler or linker flags, taking care of quotes
+sub SplitFlags {
+  my ($flags) = @_;
+
+  # A backslash is a directory separator on Windows, not an escape character
+  $flags =~ s{\\}{/}g if $^O eq 'MSWin32';
+  return grep { defined && length } Text::ParseWords::quotewords('\s+', 0, $flags);
+}
+
+# Get the MySQL version from the header files
+sub HeaderVersion {
+  my ($cflags) = @_;
+
+  for my $flag (SplitFlags($cflags)) {
+    my ($dir) = $flag =~ /^-I(.+)/ or next;
+    open(my $fh, '<', "$dir/mysql_version.h") or next;
+    while (defined(my $line = <$fh>)) {
+      return $1 if $line =~ /^\s*#\s*define\s+MYSQL_SERVER_VERSION\s+"([^"]+)"/;
+    }
+  }
+  return;
+}
+
+############################################################################
+#
+#   Name:    GuessWindowsSettings
+#
+#   Purpose: Find the MySQL installation on Windows. C:\mysql is preferred,
+#            then the newest version in the default location of the MySQL
+#            installer and then the one that was installed by Chocolatey.
+#
+############################################################################
+
+sub GuessWindowsSettings {
+  my ($opt, $source) = @_;
+
+  # Don't mix the header files and the library of different installations
+  return if grep { defined && length } @{$opt}{qw(cflags libs)},
+                                       @ENV{qw(DBD_MYSQL_CFLAGS DBD_MYSQL_LIBS)};
+
+  (my $program_files = $ENV{ProgramFiles} || 'C:/Program Files') =~ s{\\}{/}g;
+  my @servers =
+    map  { $_->[0] }
+    sort { $b->[1] <=> $a->[1] || $b->[2] <=> $a->[2] }
+    map  { m{ (\d+)\.(\d+)$} ? [$_, $1, $2] : () }
+    File::Glob::bsd_glob("$program_files/MySQL/MySQL Server *");
+
+  for my $dir ('C:/mysql', @servers, 'C:/tools/mysql/current') {
+    next unless -f "$dir/include/mysql.h" && -f "$dir/lib/libmysql.lib";
+
+    my $version = HeaderVersion(qq{"-I$dir/include"});
+    next unless $version && $version =~ /^(\d+)/ && $1 >= 8;
+
+    $opt->{'cflags'}  = qq{"-I$dir/include"};
+    $opt->{'libs'}    = qq{"-L$dir/lib" -lmysql};
+    $opt->{'version'} = $version;
+    $source->{$_} = 'guessed' for qw(cflags libs version);
+    return;
+  }
+}
+
+############################################################################
+#
+#   Name:    WindowsLibs
+#
+#   Purpose: Use the full path for libmysql.lib. ExtUtils::MakeMaker goes
+#            through the possible file names first and then through the
+#            directories. So without this the libmysql.a (MySQL 5.7) from
+#            Strawberry Perl 5.38.2 and older is used instead of the
+#            libmysql.lib in the directory that was specified with -L.
+#
+#   Returns: The linker flags and the directories with the DLLs
+#
+############################################################################
+
+sub WindowsLibs {
+  my ($libs) = @_;
+
+  my @flags = SplitFlags($libs);
+  my @dirs = map { /^-L(.+)/ ? $1 : () } @flags;
+  my @dll_dirs;
+
+  for my $flag (@flags) {
+    next unless $flag =~ /^-l(?:lib)?mysql$/i;
+    my ($dir) = grep { -f "$_/libmysql.lib" } @dirs;
+    next unless defined $dir;
+
+    $flag = "$dir/libmysql.lib";
+    (my $bin_dir = $dir) =~ s{/lib/*$}{/bin}i;
+    @dll_dirs = grep { -d } $dir, $bin_dir;
+  }
+
+  return (join(' ', map { /\s/ ? qq{"$_"} : $_ } @flags), @dll_dirs);
+}
+
+# Windows only finds libmysql.dll (lib) and the OpenSSL DLLs (bin) that come
+# with MySQL if these directories are in the PATH.
+sub PrintWindowsPath {
+  my @dirs = @_;
+
+  my %in_path;
+  for my $dir (split(/;/, $ENV{PATH} || '')) {
+    $dir =~ s{\\}{/}g;
+    $dir =~ s{/+$}{};
+    $in_path{lc $dir} = 1;
+  }
+  my @missing = grep { !$in_path{lc $_} } @dirs or return;
+  s{/}{\\}g for @missing;
+
+  my $path = join(';', '%PATH%', @missing);
+  print <<"MSG";
+DBD::mysql needs DLLs that come with MySQL. To be able to run the tests and
+to use DBD::mysql you have to add these to your PATH. In cmd.exe:
+
+  set "PATH=$path"
+
+This is only for the current session. Use the environment variables dialog
+of Windows to set it permanently.
+
+MSG
 }
 
 my $fineDir;
