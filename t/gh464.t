@@ -68,7 +68,11 @@ if (@ARGV && $ARGV[0] eq 'child') {
   }
 
   # CR_CONNECTION_ERROR or CR_CONN_HOST_ERROR
-  my @unexpected = grep { !/^error 200[23]$/ } map { $_->join() } @threads;
+  #
+  # Windows doesn't use the socket. So if there is a server on localhost then
+  # that is used and ER_ACCESS_DENIED_ERROR is expected.
+  my $expected = $^O eq 'MSWin32' ? qr/^error (?:200[23]|1045)$/ : qr/^error 200[23]$/;
+  my @unexpected = grep { $_ !~ $expected } map { $_->join() } @threads;
   print STDERR "# unexpected result: $_\n" for @unexpected;
   exit(@unexpected ? 1 : 0);
 }
