@@ -43,7 +43,7 @@ jobs:
           - 3306:3306
         options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: "Setup generic dependencies"
         run: |
           sudo apt update
@@ -96,7 +96,7 @@ jobs:
           - 3306:3306
         options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=3
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: "Setup generic dependencies"
         run: |
           sudo apt update
@@ -132,7 +132,7 @@ jobs:
         ports:
           - 4000:4000
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: "Setup generic dependencies"
         run: |
           sudo apt update
