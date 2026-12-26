@@ -39,7 +39,20 @@ jobs:
           foreach ($dir in 'C:\mysql\bin', 'C:\mysql\lib', 'C:\Strawberry\perl\bin', 'C:\Strawberry\perl\site\bin', 'C:\Strawberry\c\bin') {
             Add-Content $env:GITHUB_PATH $dir
           }
-      - name: "Start MySQL"
+      - name: "Install dependencies"
+        run: |
+          perl -V:version -V:archname -V:cc -V:gccversion
+          cpanm --notest DBI Devel::CheckLib Test::Deep Test::Pod
+      - name: "Run build"
+        run: |
+          perl Makefile.PL --testhost=127.0.0.1 --testuser=root
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gmake
+      # This has to be one step: processes are stopped at the end of a step
+      - name: "Start MySQL and run test"
+        env:
+          # Fail instead of skipping the tests if there is no connection
+          CONNECTION_TESTING: 1
         run: |
           mysqld --no-defaults --initialize-insecure --datadir=C:\mysql-data --console
           if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -51,14 +64,5 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { Get-Content mysqld.log; exit 1 }
           mysql --no-defaults -h 127.0.0.1 -u root -e "CREATE DATABASE test"
-      - name: "Install dependencies"
-        run: |
-          perl -V:version -V:archname -V:cc -V:gccversion
-          cpanm --notest DBI Devel::CheckLib Test::Deep Test::Pod
-      - name: "Run build"
-        run: |
-          perl Makefile.PL --testhost=127.0.0.1 --testuser=root
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          gmake
-      - name: "Run test"
-        run: gmake test
+          gmake test
