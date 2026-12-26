@@ -1,0 +1,64 @@
+name: CI on Windows
+
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      # All MySQL LTS versions, starting with 8.0
+      matrix:
+        os: [windows-2025]
+        mysql: ["8.0.46", "8.4.11", "9.7.4"]
+        include:
+          # Has an older Strawberry Perl, which comes with a MySQL 5.7
+          # client library that must not be used.
+          - os: windows-2022
+            mysql: "8.4.11"
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - name: "Install MySQL"
+        env:
+          MYSQL_VERSION: ${{ matrix.mysql }}
+        run: |
+          $series = $env:MYSQL_VERSION -replace '\.\d+$', ''
+          $name = "mysql-$env:MYSQL_VERSION-winx64"
+          foreach ($dir in "Downloads/MySQL-$series", "archives/mysql-$series") {
+            curl.exe -sSfL --retry 3 -o mysql.zip "https://cdn.mysql.com/$dir/$name.zip"
+            if ($LASTEXITCODE -eq 0) { break }
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          7z x -y -bso0 -oC:\ mysql.zip
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Rename-Item "C:\$name" mysql
+          Remove-Item mysql.zip
+          # The last one that is added comes first in the PATH
+          foreach ($dir in 'C:\mysql\bin', 'C:\mysql\lib', 'C:\Strawberry\perl\bin', 'C:\Strawberry\perl\site\bin', 'C:\Strawberry\c\bin') {
+            Add-Content $env:GITHUB_PATH $dir
+          }
+      - name: "Start MySQL"
+        run: |
+          mysqld --no-defaults --initialize-insecure --datadir=C:\mysql-data --console
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Start-Process mysqld -ArgumentList '--no-defaults', '--datadir=C:\mysql-data', '--console' -RedirectStandardError mysqld.log
+          foreach ($i in 1..30) {
+            mysqladmin --no-defaults -h 127.0.0.1 -u root ping
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep 2
+          }
+          if ($LASTEXITCODE -ne 0) { Get-Content mysqld.log; exit 1 }
+          mysql --no-defaults -h 127.0.0.1 -u root -e "CREATE DATABASE test"
+      - name: "Install dependencies"
+        run: |
+          perl -V:version -V:archname -V:cc -V:gccversion
+          cpanm --notest DBI Devel::CheckLib Test::Deep Test::Pod
+      - name: "Run build"
+        run: |
+          perl Makefile.PL --testhost=127.0.0.1 --testuser=root
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gmake
+      - name: "Run test"
+        run: gmake test
