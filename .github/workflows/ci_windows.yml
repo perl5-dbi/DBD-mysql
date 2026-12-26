@@ -19,7 +19,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: "Install MySQL"
         env:
           MYSQL_VERSION: ${{ matrix.mysql }}
