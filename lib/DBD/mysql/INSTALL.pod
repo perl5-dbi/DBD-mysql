@@ -39,8 +39,8 @@ that doesn't help, you should check the section on L</SUPPORT>.
 
 Preferably a version of Perl, that comes preconfigured with
 your system. For example, all Linux and FreeBSD distributions
-come with Perl. For Windows, use L<ActivePerl|https://www.activestate.com/activeperl> 
-or L<Strawberry Perl|http://www.strawberryperl.com>.
+come with Perl. For Windows, use the 64-bit version of
+L<Strawberry Perl|https://strawberryperl.com>.
 
 =item MySQL
 
@@ -54,13 +54,7 @@ files by compiling from the MySQL source distribution and using
 
   cmake -DWITHOUT_SERVER=ON
 
-If you are using Windows and need to compile from sources
-(which is only the case if you are not using ActivePerl or
-Strawberry Perl),
-then you must ensure that the header and library files are
-installed. This may require choosing a "Custom installation"
-and selecting the appropriate option when running the
-MySQL setup program.
+For Windows see L</Windows and Strawberry Perl>.
 
 =item DBI
 
@@ -76,6 +70,7 @@ available. However, if you need a C compiler, make sure, that
 it is the same C compiler that was used for compiling Perl and
 MySQL! Otherwise you will almost definitely encounter problems
 because of differences in the underlying C runtime libraries.
+Windows is an exception, see L</Windows and Strawberry Perl>.
 
 In the worst case, this might mean to compile Perl and MySQL
 yourself. But believe me, experience shows that a lot of problems
@@ -98,33 +93,12 @@ on your system.
 
 =head2 Windows
 
-=head3 Strawberry Perl
+There is no binary distribution of a current DBD::mysql for Windows.
+Strawberry Perl no longer comes with DBD::mysql and the C<ppm> tool of
+ActivePerl, which was used to install it, no longer exists.
 
-Strawberry Perl comes bundled with DBD::mysql and the needed
-client libraries.
-
-=head3 ActiveState Perl
-
-ActivePerl offers a PPM archive of DBD::mysql. All you need to
-do is typing in a cmd.exe window:
-
-  ppm install DBD-mysql
-
-This will fetch the module via HTTP and install them. If you
-need to use a WWW proxy server, the environment variable
-HTTP_proxy must be set:
-
-  set HTTP_proxy=http://myproxy.example.com:8080/
-  ppm install DBD-mysql
-
-Of course you need to replace the host name C<myproxy.example.com>
-and the port number C<8080> with your local values.
-
-If the above procedure doesn't work, please upgrade to the latest
-version of ActivePerl. ActiveState has a policy where it only
-provides access free-of-charge for the PPM mirrors of the last
-few stable Perl releases. If you have an older perl, you'd either
-need to upgrade your perl or contact ActiveState about a subscription.
+Strawberry Perl does come with everything that is needed to install from
+source. See L</Windows and Strawberry Perl>.
 
 
 =head2 Red Hat Enterprise Linux (RHEL), CentOS and Fedora
@@ -282,8 +256,8 @@ subdirectory and type
   make
   make test
 
-(On Windows you may need to replace "make" with "dmake" or
-"nmake".) If the tests seem to look fine, you may continue with
+(On Windows you need to replace "make" with "gmake".) If the tests
+seem to look fine, you may continue with
 
   make install
 
@@ -294,8 +268,8 @@ For example you might choose a different database, the C
 compiler or the linker might need some flags. L</Configuration>.
 L</Compiler flags>. L</Linker flags>.
 
-For Cygwin there is a special section below.
-L</Cygwin>.
+For Windows and Cygwin there are special sections below.
+L</Windows and Strawberry Perl>. L</Cygwin>.
 
 
 =head2 Configuration
@@ -376,7 +350,7 @@ MySQL client libraries are in /usr/lib/mysql and you might try
 
 On Windows the libraries may be in C:\mysql\lib and
 
-  -LC:\mysql\lib -lmysqlclient
+  -LC:\mysql\lib -lmysql
 
 might be a good choice. The default flags are determined by running
 
@@ -468,8 +442,10 @@ Depending on your system it may be a file called
 
   F<libmysqlclient.a>   statically linked library, Unix
   F<libmysqlclient.so>  dynamically linked library, Unix
-  F<mysqlclient.lib>    statically linked library, Windows
-  F<mysqlclient.dll>    dynamically linked library, Windows
+  F<libmysql.dll>       dynamically linked library, Windows
+  F<libmysql.lib>       import library for libmysql.dll, Windows
+  F<mysqlclient.lib>    statically linked library, Windows. This can't be
+                        used with Strawberry Perl.
 
 or something similar.
 
@@ -487,7 +463,7 @@ library. This can be done by adding the flags
 or by adding the complete path name. Examples:
 
   -L/usr/lib/mysql -lmysqlclient
-  -LC:\mysql\lib -lmysqlclient
+  -LC:\mysql\lib -lmysql
 
 If you would like to use the static libraries (and there are
 excellent reasons to do so), you need to create a separate
@@ -558,6 +534,158 @@ Make sure to use the correct path for your installation. Check the output of C<b
 to see the correct path. You can use F<~/.zshrc> to set the path for future sessions as well.
 
 Then you can install DBD::mysql using your cpan client.
+
+=head2 Windows and Strawberry Perl
+
+DBD::mysql can be built with L<Strawberry Perl|https://strawberryperl.com>
+and the MySQL packages for Windows from Oracle.
+
+=head3 Supported versions
+
+All MySQL LTS versions starting with 8.0 are supported: 8.0, 8.4 and 9.7.
+MySQL is only available for 64-bit Windows, so a 64-bit Perl is needed.
+
+These combinations have been tested:
+
+  Windows              Strawberry Perl  MySQL                  Tested with
+  -------------------  ---------------  ---------------------  ---------------
+  Windows Server 2022  5.40.0.1         8.0.39                 User report (1)
+  Wine 10.0 (2)        5.42.3.2         8.0.46, 8.4.11, 9.7.4  Full test suite
+  Wine 10.0 (2)        5.32.1.1         8.4.11                 Full test suite
+
+(1) With DBD::mysql 5.010, see
+L<https://github.com/perl5-dbi/DBD-mysql/issues/455>.
+
+(2) The Windows versions of Perl and MySQL on Linux, not a real Windows system.
+
+DBD::mysql is also built and tested on Windows Server 2022 and Windows Server
+2025 for every change. See
+L<https://github.com/perl5-dbi/DBD-mysql/actions/workflows/ci_windows.yml>
+for the current results.
+
+There are no results for Windows 10 and Windows 11 yet. Reports are welcome.
+
+See L<https://www.mysql.com/support/supportedplatforms/database.html> for the
+Windows versions that are supported by MySQL.
+
+These don't work:
+
+=over
+
+=item *
+
+The MySQL 5.7 client library that is included with Strawberry Perl 5.38.2 and
+older. It is too old to build DBD::mysql and can't make encrypted connections
+to current MySQL versions. F<Makefile.PL> doesn't use it if there is another
+MySQL installation.
+
+=item *
+
+F<mysqlclient.lib>, the static library. It can only be used with Microsoft
+Visual C++ and Strawberry Perl uses GCC. Use F<libmysql.lib> (C<-lmysql>).
+
+=back
+
+=head3 Installing
+
+=over
+
+=item 1.
+
+Install Strawberry Perl.
+
+=item 2.
+
+Install MySQL. The server doesn't have to be used, only the header files,
+F<libmysql.lib> and the DLLs are needed. If you use the MSI package, make sure
+to include the development components. The ZIP archive always includes them.
+
+MySQL also needs the Microsoft Visual C++ Redistributable package (x64).
+
+F<Makefile.PL> looks for MySQL in this order:
+
+=over
+
+=item *
+
+F<C:\mysql>
+
+=item *
+
+F<C:\Program Files\MySQL\MySQL Server X.Y>, the newest version is used
+
+=item *
+
+F<C:\tools\mysql\current>, which is used by Chocolatey
+
+=back
+
+=item 3.
+
+Add the F<lib> and F<bin> directories of MySQL to your C<PATH>. The first one
+has F<libmysql.dll> and the second one has the OpenSSL DLLs that it needs. For
+example in F<cmd.exe>:
+
+  set "PATH=%PATH%;C:\Program Files\MySQL\MySQL Server 8.4\lib"
+  set "PATH=%PATH%;C:\Program Files\MySQL\MySQL Server 8.4\bin"
+
+This is needed for running the tests and for every program that uses
+DBD::mysql. Use the environment variables dialog of Windows to set it
+permanently.
+
+=item 4.
+
+Install DBD::mysql with C<cpanm DBD::mysql> or from the source:
+
+  perl Makefile.PL --testhost=127.0.0.1 --testuser=root
+  gmake
+  gmake test
+  gmake install
+
+=back
+
+To use a MySQL installation in another directory:
+
+  perl Makefile.PL --cflags="-ID:\mysql\include" --libs="-LD:\mysql\lib -lmysql"
+
+If you are using a CPAN client, set the environment variables
+C<DBD_MYSQL_CFLAGS> and C<DBD_MYSQL_LIBS> to these values instead.
+
+=head3 Connecting
+
+On Windows a connection to C<localhost> uses TCP/IP. For accounts that use
+C<caching_sha2_password>, which is the default, this means that you should use
+an encrypted connection by setting C<mysql_ssl=1>. Otherwise the connection may
+fail with "Authentication requires secure connection".
+
+Paths in the DSN can have forward slashes or backslashes:
+
+  my $dsn = 'DBI:mysql:database=test;host=db1;mysql_ssl=1;mysql_ssl_ca_file=C:/certs/ca.pem';
+
+Forward slashes are easier, as a backslash has a special meaning in a double
+quoted Perl string. DBD::mysql 5.014 and older don't support a drive letter in
+the DSN. With these versions set C<mysql_ssl_ca_file> in the attributes of
+C<< DBI->connect >>.
+
+=head3 Problems
+
+=over
+
+=item Can't load 'mysql.xs.dll' for module DBD::mysql: The specified module could not be found
+
+This isn't about F<mysql.xs.dll> itself, but about a DLL that it needs. Check
+that the F<lib> and F<bin> directories of MySQL are in your C<PATH> and that the
+Microsoft Visual C++ Redistributable package is installed.
+
+=item undefined reference to `mysql_stmt_bind_named_param'
+
+=item SSL connection error: unknown error number
+
+The MySQL 5.7 library that is included with Strawberry Perl is used. This
+happens with DBD::mysql 5.014 and older. Use a newer version of DBD::mysql, or
+Strawberry Perl 5.40 or newer.
+
+=back
 
 =head2 Cygwin
 
