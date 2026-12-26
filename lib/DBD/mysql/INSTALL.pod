@@ -550,12 +550,12 @@ Once you have Homebrew set up, you can simply install the dependencies using
 After installing components with brew you might have to logout and login for
 your shell to pick up the newly installed software.
 
-Then make sure to add the path for L<mysql_config> to your path:
+Then make sure to add the path for C<mysql_config> to your path:
 
     export PATH=/usr/local/Cellar/mysql-client/8.1.0/bin:$PATH
 
-Make sure to use the correct path for your installation. Check the output of L<brew list mysql-client>
-to see the correct path. You can use L<~/.zshrc> to set the path for future sessions as well.
+Make sure to use the correct path for your installation. Check the output of C<brew list mysql-client>
+to see the correct path. You can use F<~/.zshrc> to set the path for future sessions as well.
 
 Then you can install DBD::mysql using your cpan client.
 
