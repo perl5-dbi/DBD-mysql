@@ -294,6 +294,10 @@ extern int mysql_db_reconnect(SV*);
 int mysql_st_free_result_sets (SV * sth, imp_sth_t * imp_sth);
 int mysql_db_async_result(SV* h, MYSQL_RES** resp);
 int mysql_db_async_ready(SV* h);
+#ifdef DBIcf_Async
+int mysql_db_async_read_ready(SV* h);
+int mysql_db_async_write_ready(SV* h);
+#endif
 int mysql_socket_ready(my_socket fd);
 
 SV* my_ulonglong2sv(pTHX_ my_ulonglong val);
