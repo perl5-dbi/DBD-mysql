@@ -444,7 +444,7 @@ static char *parse_params(
   if (num_params == 0)
     return NULL;
 
-  while (isspace(*statement))
+  while (isspace((unsigned char)*statement))
   {
     ++statement;
     --slen;
@@ -4875,7 +4875,7 @@ static int parse_number(char *string, STRLEN len, char **end)
     str_end= string + len-1; 
 
     /* Skip leading whitespace */
-    while (*cp && isspace(*cp))
+    while (*cp && isspace((unsigned char)*cp))
       cp++;
 
     for ( ; *cp; cp++)
@@ -4926,7 +4926,7 @@ static int parse_number(char *string, STRLEN len, char **end)
         }
         seen_plus= 1;
       }
-      else if (!isdigit(*cp))
+      else if (!isdigit((unsigned char)*cp))
       {
         /* Not sure why this was changed */
         /* seen_digit= 1; */
