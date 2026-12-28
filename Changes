@@ -1,3 +1,6 @@
+2026-12-28 Daniël van Eeden, DBI/DBD community (4.056)
+* mysql_dr_connect: check return value of mysql_init()
+
 2026-02-23 Daniël van Eeden, DBI/DBD community (4.055)
 * Fix auto reconnect
 * Fix SSL/TLS version check issue with MariaDB Connector/C
