@@ -110,6 +110,9 @@ for my $key (qw/testdb testhost testuser testpassword testsocket testport
                     cflags libs nocatchstderr nofoundrows
                     ps-protocol bind-type-guessing version/)
 {
+  # The versions of MariaDB can't be compared with those of MySQL. So this has
+  # to be done before the version is checked.
+  CheckMariaDB($opt->{'cflags'}, $opt->{'libs'}) if $key eq 'version';
   Configure($opt, $source, $key);
 }
 
@@ -170,18 +173,7 @@ if ($^O eq 'MSWin32') {
 }
 assert_lib(%check_libs);
 
-if ($opt->{libs} =~ /mariadb/) {
-  print <<"MSG";
-
-The chosen MySQL client library appears to be MariaDB's. Compilation may fail.
-Consider DBD::MariaDB or installing Oracle's MySQL client library.
-
-
-MSG
-}
-else {
-  print "Looks good.\n\n";
-}
+print "Looks good.\n\n";
 
 sleep 1;
 
@@ -599,8 +591,41 @@ sub CheckVersion {
   my ($version, $reported_by) = @_;
 
   if ((split(/\./, $version, 2))[0] < 8) {
-    die "DBD::mysql requires MySQL 8.x or newer for building. Version reported by $reported_by: $version";
+    die "DBD::mysql requires MySQL 8.x or newer for building. Version reported by $reported_by: $version\n";
   }
+}
+
+# MariaDB's client library also comes with a mysql_config and a mysql.h, but it
+# doesn't have all of the functions and options that DBD::mysql needs.
+sub CheckMariaDB {
+  my ($cflags, $libs) = @_;
+
+  my ($found) = grep { /^-l(?:lib)?mariadb/ } SplitFlags($libs);
+
+  # Only check the mysql.h that the compiler is going to use
+  for my $flag (SplitFlags($cflags)) {
+    my ($dir) = $flag =~ /^-I(.+)/ or next;
+    open(my $fh, '<', "$dir/mysql.h") or next;
+    $found = "$dir/mysql.h"
+      if grep { /^\s*#\s*include\s*[<"]mariadb_version\.h[>"]/ } <$fh>;
+    last;
+  }
+  return unless defined $found;
+
+  die <<"MSG";
+DBD::mysql can't be built with the client library of MariaDB.
+Found: $found
+
+Use DBD::MariaDB instead or install the client library of MySQL 8.x or newer.
+Both can be used to connect to a MariaDB server.
+
+If you have both client libraries installed then use this to select the one
+from MySQL:
+
+  perl Makefile.PL --mysql_config=<path to mysql_config>
+
+For details see DBD::mysql::INSTALL.
+MSG
 }
 
 # Split compiler or linker flags, taking care of quotes
