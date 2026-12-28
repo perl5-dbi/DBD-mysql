@@ -1,3 +1,23 @@
+2026-12-28 Daniël van Eeden, DBI/DBD community (5.015)
+* column_info: Add support for spatial and vector types
+* Tests: Improve TLS support detection for MySQL 8.4 and newer
+* t/gh464.t: Fix test on Windows with a server on localhost
+* CI: Use the latest version of actions/checkout on Windows
+* CI: Fix the tests being skipped on Windows
+* doc: Update the instructions for Windows
+* CI: Test on Windows
+* t/87async.t: Allow for the clock resolution
+* Fix formatting of 64-bit row counts and insert ids
+* Support Windows paths in the DSN
+* Makefile.PL: Find and use the right MySQL library on Windows
+* CI: Update mysql-apt-config to 0.8.40
+* Dockerfile: Update Perl and mysql-apt-config
+* Dockerfile: Fix download of mysql-apt-config
+* CI: Check for POD errors
+* Fix POD errors
+* CI: Update GitHub actions to the latest versions
+* Fix race when initializing the client library
+
 2026-10-20 Daniël van Eeden, DBI/DBD community (5.014)
 * t/57trackgtid.t: Fix test for MariaDB
 * Fix segfault on execute after disconnect
