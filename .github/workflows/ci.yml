@@ -35,10 +35,15 @@ jobs:
             client: "9.7"
             server: "9.7"
           - os: ubuntu-24.04
-            client: "9.7"
+            client: "26.10"
             server: "9.7"
+          - os: ubuntu-24.04
+            client: "26.10"
+            server: "26.10"
+          # The APT repository of MySQL has no packages for ARM. So this uses
+          # the client library from Ubuntu.
           - os: ubuntu-24.04-arm
-            client: "9.7-aarch64"
+            client: "8.0"
             server: "9.7-aarch64"
     runs-on: ${{ matrix.os }}
     services:
@@ -79,6 +84,11 @@ jobs:
       - if: matrix.client == '9.7'
         run: |
           sudo debconf-set-selections <<EOF
+          mysql-apt-config      mysql-apt-config/select-server  select  mysql-9.7-lts
+          EOF
+      - if: matrix.client == '26.10'
+        run: |
+          sudo debconf-set-selections <<EOF
           mysql-apt-config      mysql-apt-config/select-server  select  mysql-innovation
           EOF
       - name: "Setup mysql libs"
@@ -87,6 +97,15 @@ jobs:
           DEBIAN_FRONTEND="noninteractive" sudo dpkg -i mysql-apt-config_0.8.40-1_all.deb
           sudo apt update
           sudo apt install -y libmysqlclient-dev
+      # The innovation repository always has the latest version
+      - name: "Check client version"
+        run: |
+          version="$(mysql_config --version)"
+          echo "Client version: $version"
+          case "$version" in
+            "${{ matrix.client }}".*) ;;
+            *) echo "::warning::Client version is $version instead of ${{ matrix.client }}" ;;
+          esac
       - name: "Run build"
         run: |
           perl Makefile.PL --testhost=127.0.0.1 --testuser=root
