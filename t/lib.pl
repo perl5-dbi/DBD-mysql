@@ -198,4 +198,64 @@ sub ServerSupportsSSL {
     return;
 }
 
+=head1 MemorySize()
+
+Get the size of the virtual memory of the current process in bytes.
+
+Returns undef if this can't be determined.
+
+On Linux this only reads the size of the current process.
+L<Proc::ProcessTable>, which is used on other platforms, creates objects for
+all processes. That needs memory, which changes the size that is measured.
+
+=cut
+
+sub MemorySize {
+    if ($^O eq 'linux' and open(my $fh, '<', '/proc/self/statm')) {
+        my ($pages) = split ' ', scalar <$fh>;
+        close $fh;
+        require POSIX;
+        return $pages * POSIX::sysconf(POSIX::_SC_PAGESIZE());
+    }
+
+    return unless eval { require Proc::ProcessTable };
+    my $have_storable = eval { require Storable } ? 1 : 0;
+    my $pt = Proc::ProcessTable->new('cache_ttys' => $have_storable);
+    return unless grep { $_ eq 'size' } $pt->fields;
+    for my $p (@{$pt->table}) {
+        return $p->size if $p->pid == $$;
+    }
+
+    return;
+}
+
+=head1 TestMemoryGrowth()
+
+Test that running code many times doesn't leak memory. This is one test.
+
+    TestMemoryGrowth('connect/disconnect', 4000, sub { ... });
+
+The size of a process can change without a leak, as memory allocators get
+memory from the operating system in steps (128 KiB or more with glibc) and might
+return some of it. So this doesn't look at the first 10% of the iterations and
+allows for some growth, but not for more than 512 KiB in total. With 4000
+iterations that detects leaks of about 150 bytes per iteration.
+
+=cut
+
+sub TestMemoryGrowth {
+    my ($name, $count, $code) = @_;
+    my $max_growth = 512 * 1024;
+    my $warmup = int($count / 10);
+
+    $code->() for 1 .. $warmup;
+    MemorySize(); # The first call might need memory itself
+    my $before = MemorySize();
+    $code->() for $warmup + 1 .. $count;
+    my $growth = MemorySize() - $before;
+
+    local $Test::Builder::Level = $Test::Builder::Level + 1;
+    return cmp_ok($growth, '<=', $max_growth, "No memory leak in $name (grew by $growth bytes)");
+}
+
 1;

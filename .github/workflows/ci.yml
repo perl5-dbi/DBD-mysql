@@ -41,6 +41,9 @@ jobs:
             client: "9.7-aarch64"
             server: "9.7-aarch64"
     runs-on: ${{ matrix.os }}
+    # Without this the tests for memory leaks are skipped
+    env:
+      EXTENDED_TESTING: 1
     services:
       mysql:
         image: container-registry.oracle.com/mysql/community-server:${{ matrix.server }}
