@@ -1,0 +1,38 @@
+name: CI on NetBSD
+
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  netbsd:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The latest release of each of these is used
+        release: ["10", "11"]
+    # NetBSD runs in a VM on this runner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: "Build and test on NetBSD ${{ matrix.release }}"
+        uses: vmactions/netbsd-vm@v1
+        with:
+          release: ${{ matrix.release }}
+          copyback: false
+          prepare: |
+            # Much faster than the default mirror
+            export PKG_PATH="https://cdn.NetBSD.org/pub/pkgsrc/packages/NetBSD/$(uname -p)/$(uname -r)/All"
+            pkg_add mysql-client mysql-server p5-DBI p5-Devel-CheckLib p5-Test-Deep p5-Test-Pod
+          # This runs with 'set -eu'
+          run: |
+            perl -V:version -V:archname -V:cc -V:gccversion
+            perl Makefile.PL --testhost=127.0.0.1 --testuser=root
+            make
+
+            # The rc.d script sets a random root password, so don't use that
+            mysqld --no-defaults --initialize-insecure --user=mysql --datadir=/var/mysql
+            mysqld --no-defaults --daemonize --user=mysql --datadir=/var/mysql --log-error=/var/mysql/error.log ||
+              { cat /var/mysql/error.log; exit 1; }
+            mysql --no-defaults -h 127.0.0.1 -u root -e "CREATE DATABASE test"
+
+            # Fail instead of skipping the tests if there is no connection
+            export CONNECTION_TESTING=1
+            make test
