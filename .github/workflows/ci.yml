@@ -116,6 +116,46 @@ jobs:
       - name: "Run test"
         run: make test
 
+  # The oldest version of Perl that is tested. The image has the client library
+  # of MariaDB, this is replaced with the one from MySQL.
+  test-perl58:
+    runs-on: 'ubuntu-24.04'
+    container: 'perl:5.8.9-buster'
+    services:
+      mysql:
+        image: container-registry.oracle.com/mysql/community-server:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: yes
+          MYSQL_ROOT_HOST: "%"
+          MYSQL_DATABASE: test
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
+    steps:
+      - uses: actions/checkout@v7
+      # These are the last versions of DBI and Test::Deep that don't need
+      # Perl 5.12
+      - name: "Setup Perl modules"
+        run: cpanm --notest DBI@1.651 Devel::CheckLib Test::Deep@1.130
+      # Debian 10 was removed from the Debian mirrors, but all dependencies are
+      # already in the image
+      - name: "Setup mysql libs"
+        run: |
+          rm /etc/apt/sources.list
+          wget -O /usr/share/keyrings/mysql.asc https://repo.mysql.com/RPM-GPG-KEY-mysql-2025
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/mysql.asc] https://repo.mysql.com/apt/debian buster mysql-8.0" > /etc/apt/sources.list.d/mysql.list
+          apt-get update
+          apt-get install -y libmysqlclient-dev
+      - name: "Run build"
+        run: |
+          perl -V:version
+          mysql_config --version
+          perl Makefile.PL --testhost=mysql --testuser=root
+          make
+      - name: "Run test"
+        # Fail instead of skipping the tests if there is no connection
+        env:
+          CONNECTION_TESTING: 1
+        run: make test
+
   test-mariadb:
     runs-on: 'ubuntu-latest'
     services:
