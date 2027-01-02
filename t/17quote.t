@@ -25,7 +25,8 @@ my @results = (\@results_empty, \@results_ansi, \@results_no_backlslash);
 
 plan tests => (@sqlmodes * @words * 3 + 1);
 
-while (my ($i, $sqlmode) = each @sqlmodes) {
+for my $i (0..@sqlmodes-1) {
+  my $sqlmode = $sqlmodes[$i];
   $dbh->do("SET sql_mode=?", undef,  $sqlmode eq "empty" ? "" : $sqlmode);
   for my $j (0..@words-1) {
     ok $dbh->quote($words[$j]);
